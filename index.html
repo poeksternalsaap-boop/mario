@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Super Plumber Bros - Game Platformer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111827;
+            font-family: 'Press Start 2P', monospace;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            width: 100vw;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 960px;
+            aspect-ratio: 16 / 9;
+            background: linear-gradient(180deg, #3b82f6 0%, #93c5fd 100%);
+            border: 4px solid #1f2937;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+        }
+        .retro-btn {
+            background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+            border: 3px solid #ffffff;
+            box-shadow: 0 4px 0 #7f1d1d, 0 6px 12px rgba(0,0,0,0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .retro-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #7f1d1d;
+        }
+        .touch-btn {
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(4px);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 18px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+        }
+        .touch-btn:active, .touch-btn.pressed {
+            background: rgba(255, 255, 255, 0.5);
+            transform: scale(0.92);
+        }
+        @media (max-height: 500px) {
+            #game-container {
+                max-width: 100vw;
+                height: 100vh;
+                border-radius: 0;
+                border: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Container Utama Game -->
+    <div id="game-container">
+        <!-- HUD Atas -->
+        <div id="hud" class="absolute top-0 left-0 w-full p-3 sm:p-4 flex justify-between items-center text-white text-[10px] sm:text-xs md:text-sm z-10 pointer-events-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)]">
+            <div class="flex flex-col gap-1">
+                <span class="text-yellow-300">SKOR</span>
+                <span id="score-display">000000</span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+                <span class="text-yellow-300">KOIN</span>
+                <span>🪙 <span id="coin-display">00</span></span>
+            </div>
+            <div class="flex flex-col items-center gap-1">
+                <span class="text-yellow-300">DUNIA</span>
+                <span id="level-display">1-1</span>
+            </div>
+            <div class="flex flex-col items-end gap-1">
+                <span class="text-yellow-300">NYAWA</span>
+                <span id="lives-display">❤️❤️❤️</span>
+            </div>
+        </div>
+
+        <!-- Tombol Mute & Restart Kecil di Pojok -->
+        <div class="absolute top-12 sm:top-14 right-3 sm:right-4 flex gap-2 z-20">
+            <button id="btn-sound" onclick="toggleSound()" class="bg-black/40 hover:bg-black/60 text-white border border-white/50 rounded-lg px-2 py-1 text-[10px] cursor-pointer">
+                🔊 ON
+            </button>
+            <button onclick="resetFullGame()" class="bg-black/40 hover:bg-black/60 text-white border border-white/50 rounded-lg px-2 py-1 text-[10px] cursor-pointer">
+                🔄 ULANG
+            </button>
+        </div>
+
+        <!-- Canvas Permainan -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Layar Overlay (Start / Game Over / Menang) -->
+        <div id="overlay-screen" class="absolute inset-0 bg-black/70 backdrop-blur-xs flex flex-col items-center justify-center text-center p-4 z-30">
+            <h1 id="overlay-title" class="text-yellow-400 text-xl sm:text-3xl md:text-4xl mb-4 drop-shadow-[0_4px_0_#b91c1c] leading-relaxed">
+                SUPER PLUMBER BROS
+            </h1>
+            <p id="overlay-subtitle" class="text-white text-[10px] sm:text-xs md:text-sm max-w-md mb-6 leading-loose text-gray-200">
+                Kumpulkan koin, sundul blok misteri [?], injak musuh, dan capai bendera finish!
+            </p>
+            <div class="bg-white/10 border border-white/20 rounded-xl p-3 mb-6 text-[9px] sm:text-[11px] text-yellow-200 leading-relaxed">
+                <p>⌨️ DESKTOP: Panah Kiri/Kanan atau A/D untuk jalan • Spasi/W/Atas untuk lompat</p>
+                <p class="mt-1">📱 MOBILE: Gunakan tombol kontrol di layar bawah</p>
+            </div>
+            <button id="start-btn" onclick="startGame()" class="retro-btn text-white px-6 py-3 sm:px-8 sm:py-4 rounded-xl text-xs sm:text-base cursor-pointer">
+                MULAI MAIN ▶
+            </button>
+        </div>
+
+        <!-- Kontrol Sentuh Mobile / Tablet -->
+        <div id="mobile-controls" class="absolute bottom-3 left-0 w-full px-4 flex justify-between items-end z-20 md:hidden">
+            <!-- Arah Kiri & Kanan -->
+            <div class="flex gap-3">
+                <button id="btn-left" class="touch-btn w-14 h-14 sm:w-16 sm:h-16">◀</button>
+                <button id="btn-right" class="touch-btn w-14 h-14 sm:w-16 sm:h-16">▶</button>
+            </div>
+            <!-- Tombol Lompat -->
+            <div>
+                <button id="btn-jump" class="touch-btn w-16 h-16 sm:w-18 sm:h-18 bg-red-500/50 border-yellow-300 font-bold text-xs">
+                    LOMPAT
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // INISIALISASI CANVAS & VARIABEL UTAMA
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Resolusi internal tetap untuk konsistensi fisika dan tampilan retro
+        const GAME_WIDTH = 800;
+        const GAME_HEIGHT = 450;
+        canvas.width = GAME_WIDTH;
+        canvas.height = GAME_HEIGHT;
+
+        // Status Permainan
+        let gameState = 'START'; // 'START', 'PLAYING', 'GAMEOVER', 'VICTORY'
+        let score = 0;
+        let coins = 0;
+        let lives = 3;
+        let currentLevel = 1;
+        let cameraX = 0;
+        let soundEnabled = true;
+        let frameCount = 0;
+
+        // Fisika Konstanta
+        const GRAVITY = 0.55;
+        const FRICTION = 0.82;
+        const TILE_SIZE = 40;
+
+        // Input Keyboard & Sentuh
+        const keys = {
+            left: false,
+            right: false,
+            up: false
+        };
+
+        // ==========================================
+        // EFEK SUARA RETRO (TONE.JS)
+        // ==========================================
+        let synth = null;
+        function initAudio() {
+            try {
+                if (!synth && typeof Tone !== 'undefined') {
+                    synth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: "square" },
+                        envelope: { attack: 0.01, decay: 0.1, sustain: 0.05, release: 0.1 }
+                    }).toDestination();
+                    synth.volume.value = -10;
+                }
+            } catch (e) {
+                console.warn("Audio tidak dapat diinisialisasi:", e);
+            }
+        }
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (typeof Tone !== 'undefined' && Tone.context && Tone.context.state !== 'running') {
+                    Tone.start().catch(() => {});
+                }
+                if (!synth) return;
+
+                const now = Tone.now();
+                if (type === 'jump') {
+                    synth.triggerAttackRelease("C4", "32n", now);
+                    synth.triggerAttackRelease("G4", "16n", now + 0.05);
+                } else if (type === 'coin') {
+                    synth.triggerAttackRelease("B5", "32n", now);
+                    synth.triggerAttackRelease("E6", "16n", now + 0.06);
+                } else if (type === 'stomp') {
+                    synth.triggerAttackRelease("G3", "16n", now);
+                    synth.triggerAttackRelease("C3", "16n", now + 0.05);
+                } else if (type === 'bump') {
+                    synth.triggerAttackRelease("A2", "16n", now);
+                } else if (type === 'powerup') {
+                    synth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "16n", now);
+                } else if (type === 'hurt') {
+                    synth.triggerAttackRelease("E4", "16n", now);
+                    synth.triggerAttackRelease("C4", "16n", now + 0.1);
+                    synth.triggerAttackRelease("A3", "8n", now + 0.2);
+                } else if (type === 'win') {
+                    synth.triggerAttackRelease("C4", "16n", now);
+                    synth.triggerAttackRelease("E4", "16n", now + 0.1);
+                    synth.triggerAttackRelease("G4", "16n", now + 0.2);
+                    synth.triggerAttackRelease("C5", "4n", now + 0.3);
+                }
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('btn-sound').innerText = soundEnabled ? '🔊 ON' : '🔇 OFF';
+        }
+
+        // ==========================================
+        // OBJEK PEMAIN & ENTITAS DUNIA
+        // ==========================================
+        const player = {
+            x: 80,
+            y: 200,
+            w: 30,
+            h: 38,
+            vx: 0,
+            vy: 0,
+            speed: 4.5,
+            jumpPower: -12.2,
+            grounded: false,
+            facing: 1, // 1 kanan, -1 kiri
+            isBig: false,
+            invincibleTimer: 0
+        };
+
+        let platforms = [];
+        let blocks = [];
+        let coinsList = [];
+        let enemies = [];
+        let particles = [];
+        let clouds = [];
+        let hills = [];
+        let flagpole = { x: 2800, y: 130, w: 12, h: 240 };
+        let levelWidth = 3000;
+
+        // ==========================================
+        // PEMBANGUNAN LEVEL
+        // ==========================================
+        function buildLevel(lvl) {
+            platforms = [];
+            blocks = [];
+            coinsList = [];
+            enemies = [];
+            particles = [];
+            clouds = [];
+            hills = [];
+
+            // Reset posisi pemain
+            player.x = 80;
+            player.y = 250;
+            player.vx = 0;
+            player.vy = 0;
+            player.grounded = false;
+            player.invincibleTimer = 60;
+            cameraX = 0;
+
+            const groundY = GAME_HEIGHT - 60;
+            levelWidth = lvl === 1 ? 3000 : 3600;
+
+            // Dekorasi Awan & Bukit Latar Belakang
+            for (let i = 0; i < 15; i++) {
+                clouds.push({
+                    x: i * 260 + Math.random() * 100,
+                    y: 40 + Math.random() * 90,
+                    size: 0.8 + Math.random() * 0.5
+                });
+                hills.push({
+                    x: i * 320,
+                    w: 140 + Math.random() * 80,
+                    h: 70 + Math.random() * 60
+                });
+            }
+
+            if (lvl === 1) {
+                // --- DUNIA 1-1 ---
+                // Tanah utama dengan beberapa jurang
+                addGroundSegment(0, 760, groundY);
+                addGroundSegment(860, 1560, groundY);
+                addGroundSegment(1680, 2360, groundY);
+                addGroundSegment(2460, 3000, groundY);
+
+                // Pipa Hijau
+                addPipe(420, groundY, 65);
+                addPipe(640, groundY, 95);
+                addPipe(1180, groundY, 80);
+                addPipe(1950, groundY, 105);
+
+                // Blok Bata & Blok Misteri [?]
+                addBlock(240, groundY - 120, 'question', 'coin');
+                addBlock(320, groundY - 120, 'brick');
+                addBlock(360, groundY - 120, 'question', 'mushroom');
+                addBlock(400, groundY - 120, 'brick');
+                addBlock(360, groundY - 230, 'question', 'coin');
+
+                addBlock(960, groundY - 120, 'brick');
+                addBlock(1000, groundY - 120, 'question', 'coin');
+                addBlock(1040, groundY - 120, 'brick');
+
+                // Platform Melayang
+                addBlock(1320, groundY - 110, 'brick');
+                addBlock(1360, groundY - 110, 'brick');
+                addBlock(1400, groundY - 110, 'question', 'coin');
+                addBlock(1440, groundY - 110, 'brick');
+
+                // Tangga Blok Menjelang Finish
+                for (let step = 0; step < 4; step++) {
+                    for (let h = 0; h <= step; h++) {
+                        addBlock(2520 + step * 40, groundY - 40 - h * 40, 'stone');
+                    }
+                }
+
+                // Koin Melayang
+                addCoinArc(770, groundY - 110, 4);
+                addCoinLine(1320, groundY - 160, 4);
+                addCoinArc(1580, groundY - 110, 4);
+                addCoinLine(2100, groundY - 70, 5);
+
+                // Musuh (Goomba-style)
+                addEnemy(520, groundY - 32, 440, 620);
+                addEnemy(980, groundY - 32, 870, 1150);
+                addEnemy(1350, groundY - 32, 1250, 1520);
+                addEnemy(1800, groundY - 32, 1700, 1920);
+                addEnemy(2200, groundY - 32, 2030, 2330);
+
+                // Tiang Bendera Finish
+                flagpole = { x: 2800, y: groundY - 240, w: 12, h: 240 };
+
+            } else {
+                // --- DUNIA 1-2 (LEBIH MENANTANG) ---
+                addGroundSegment(0, 600, groundY);
+                addGroundSegment(700, 1200, groundY);
+                addGroundSegment(1320, 1850, groundY);
+                addGroundSegment(1980, 2650, groundY);
+                addGroundSegment(2770, 3600, groundY);
+
+                // Pipa
+                addPipe(350, groundY, 80);
+                addPipe(1050, groundY, 100);
+                addPipe(1720, groundY, 90);
+                addPipe(2450, groundY, 110);
+
+                // Blok & Platform
+                addBlock(200, groundY - 120, 'question', 'mushroom');
+                addBlock(480, groundY - 130, 'question', 'coin');
+                addBlock(520, groundY - 130, 'brick');
+                addBlock(560, groundY - 130, 'question', 'coin');
+
+                addBlock(820, groundY - 120, 'brick');
+                addBlock(860, groundY - 120, 'question', 'coin');
+                addBlock(900, groundY - 120, 'brick');
+                addBlock(860, groundY - 230, 'question', 'coin');
+
+                addBlock(1450, groundY - 110, 'brick');
+                addBlock(1490, groundY - 110, 'brick');
+                addBlock(1530, groundY - 110, 'question', 'mushroom');
+
+                addBlock(2120, groundY - 120, 'question', 'coin');
+                addBlock(2160, groundY - 120, 'question', 'coin');
+                addBlock(2200, groundY - 120, 'question', 'coin');
+
+                // Tangga Akhir
+                for (let step = 0; step < 5; step++) {
+                    for (let h = 0; h <= step; h++) {
+                        addBlock(2950 + step * 40, groundY - 40 - h * 40, 'stone');
+                    }
+                }
+
+                // Koin
+                addCoinArc(610, groundY - 110, 4);
+                addCoinArc(1220, groundY - 110, 4);
+                addCoinLine(1450, groundY - 165, 3);
+                addCoinArc(1870, groundY - 120, 4);
+                addCoinLine(2120, groundY - 175, 3);
+                addCoinArc(2670, groundY - 110, 4);
+
+                // Musuh lebih banyak
+                addEnemy(460, groundY - 32, 420, 580);
+                addEnemy(800, groundY - 32, 710, 1020);
+                addEnemy(950, groundY - 32, 710, 1020);
+                addEnemy(1420, groundY - 32, 1340, 1690);
+                addEnemy(2100, groundY - 32, 2000, 2410);
+                addEnemy(2300, groundY - 32, 2000, 2410);
+                addEnemy(2820, groundY - 32, 2780, 2930);
+
+                flagpole = { x: 3350, y: groundY - 240, w: 12, h: 240 };
+            }
+        }
+
+        function addGroundSegment(startX, endX, y) {
+            platforms.push({
+                x: startX,
+                y: y,
+                w: endX - startX,
+                h: 60,
+                type: 'ground'
+            });
+        }
+
+        function addPipe(x, groundY, height) {
+            platforms.push({
+                x: x,
+                y: groundY - height,
+                w: 56,
+                h: height,
+                type: 'pipe'
+            });
+        }
+
+        function addBlock(x, y, type, content = null) {
+            blocks.push({
+                x: x,
+                y: y,
+                w: TILE_SIZE,
+                h: TILE_SIZE,
+                type: type, // 'brick', 'question', 'used', 'stone'
+                content: content,
+                bounceOffset: 0
+            });
+        }
+
+        function addCoinLine(startX, y, count) {
+            for (let i = 0; i < count; i++) {
+                coinsList.push({
+                    x: startX + i * 35 + 10,
+                    y: y,
+                    w: 20,
+                    h: 24,
+                    collected: false
+                });
+            }
+        }
+
+        function addCoinArc(startX, peakY, count) {
+            for (let i = 0; i < count; i++) {
+                const offset = Math.sin((i / (count - 1)) * Math.PI) * 35;
+                coinsList.push({
+                    x: startX + i * 28,
+                    y: peakY - offset,
+                    w: 20,
+                    h: 24,
+                    collected: false
+                });
+            }
+        }
+
+        function addEnemy(x, y, minX, maxX) {
+            enemies.push({
+                x: x,
+                y: y,
+                w: 32,
+                h: 32,
+                vx: -1.4 - (currentLevel * 0.2),
+                minX: minX,
+                maxX: maxX,
+                alive: true,
+                squashTimer: 0
+            });
+        }
+
+        function spawnParticles(x, y, color, count = 8) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 1) * 6,
+                    size: 4 + Math.random() * 4,
+                    color: color,
+                    life: 25
+                });
+            }
+        }
+
+        // ==========================================
+        // KONTROL GAME & ALUR STATUS
+        // ==========================================
+        function startGame() {
+            initAudio();
+            if (gameState === 'GAMEOVER' || gameState === 'VICTORY') {
+                score = 0;
+                coins = 0;
+                lives = 3;
+                currentLevel = 1;
+                player.isBig = false;
+                player.h = 38;
+            }
+            gameState = 'PLAYING';
+            document.getElementById('overlay-screen').classList.add('hidden');
+            buildLevel(currentLevel);
+            updateHUD();
+        }
+
+        function resetFullGame() {
+            score = 0;
+            coins = 0;
+            lives = 3;
+            currentLevel = 1;
+            player.isBig = false;
+            player.h = 38;
+            gameState = 'PLAYING';
+            document.getElementById('overlay-screen').classList.add('hidden');
+            buildLevel(currentLevel);
+            updateHUD();
+        }
+
+        function showOverlay(title, subtitle, btnText) {
+            const overlay = document.getElementById('overlay-screen');
+            document.getElementById('overlay-title').innerText = title;
+            document.getElementById('overlay-subtitle').innerText = subtitle;
+            document.getElementById('start-btn').innerText = btnText;
+            overlay.classList.remove('hidden');
+        }
+
+        function playerTakeDamage() {
+            if (player.invincibleTimer > 0) return;
+
+            if (player.isBig) {
+                // Mengecil kembali jika sedang besar
+                player.isBig = false;
+                player.h = 38;
+                player.invincibleTimer = 90;
+                playSound('hurt');
+                spawnParticles(player.x + player.w/2, player.y + player.h/2, '#ffffff', 10);
+                return;
+            }
+
+            lives--;
+            playSound('hurt');
+            updateHUD();
+
+            if (lives <= 0) {
+                gameState = 'GAMEOVER';
+                showOverlay(
+                    'GAME OVER',
+                    `Skor Akhir Kamu: ${score} • Koin: ${coins}`,
+                    'MAIN LAGI 🔄'
+                );
+            } else {
+                // Ulang dari awal level saat ini
+                buildLevel(currentLevel);
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('score-display').innerText = String(score).padStart(6, '0');
+            document.getElementById('coin-display').innerText = String(coins).padStart(2, '0');
+            document.getElementById('level-display').innerText = `1-${currentLevel}`;
+            document.getElementById('lives-display').innerText = '❤️'.repeat(Math.max(0, lives));
+        }
+
+        // ==========================================
+        // LOGIKA FISIKA & UPDATE FRAME
+        // ==========================================
+        function checkAABB(a, b) {
+            return (
+                a.x < b.x + b.w &&
+                a.x + a.w > b.x &&
+                a.y < b.y + b.h &&
+                a.y + a.h > b.y
+            );
+        }
+
+        function update() {
+            if (gameState !== 'PLAYING') return;
+            frameCount++;
+
+            if (player.invincibleTimer > 0) player.invincibleTimer--;
+
+            // Gerakan Horizontal Pemain
+            if (keys.left) {
+                player.vx = -player.speed;
+                player.facing = -1;
+            } else if (keys.right) {
+                player.vx = player.speed;
+                player.facing = 1;
+            } else {
+                player.vx *= FRICTION;
+                if (Math.abs(player.vx) < 0.1) player.vx = 0;
+            }
+
+            // Lompat
+            if (keys.up && player.grounded) {
+                player.vy = player.jumpPower;
+                player.grounded = false;
+                playSound('jump');
+            }
+
+            // Terapkan Gravitasi
+            player.vy += GRAVITY;
+            if (player.vy > 14) player.vy = 14;
+
+            // --- GERAK & TABRAKAN SUMBU X ---
+            player.x += player.vx;
+            if (player.x < 0) player.x = 0;
+
+            const solidObjects = [...platforms, ...blocks];
+            for (let obj of solidObjects) {
+                if (checkAABB(player, obj)) {
+                    if (player.vx > 0) {
+                        player.x = obj.x - player.w;
+                        player.vx = 0;
+                    } else if (player.vx < 0) {
+                        player.x = obj.x + obj.w;
+                        player.vx = 0;
+                    }
+                }
+            }
+
+            // --- GERAK & TABRAKAN SUMBU Y ---
+            player.y += player.vy;
+            player.grounded = false;
+
+            for (let obj of solidObjects) {
+                if (checkAABB(player, obj)) {
+                    if (player.vy > 0) {
+                        // Mendarat di atas objek
+                        player.y = obj.y - player.h;
+                        player.vy = 0;
+                        player.grounded = true;
+                    } else if (player.vy < 0) {
+                        // Menyundul dari bawah
+                        player.y = obj.y + obj.h;
+                        player.vy = 1;
+                        handleBlockHit(obj);
+                    }
+                }
+            }
+
+            // Animasi pantulan blok yang disundul
+            for (let b of blocks) {
+                if (b.bounceOffset < 0) {
+                    b.bounceOffset += 1.5;
+                    if (b.bounceOffset > 0) b.bounceOffset = 0;
+                }
+            }
+
+            // Jatuh ke Jurang
+            if (player.y > GAME_HEIGHT + 50) {
+                player.isBig = false;
+                player.h = 38;
+                playerTakeDamage();
+            }
+
+            // --- PENGUMPULAN KOIN ---
+            for (let c of coinsList) {
+                if (!c.collected && checkAABB(player, c)) {
+                    c.collected = true;
+                    coins++;
+                    score += 100;
+                    playSound('coin');
+                    spawnParticles(c.x + c.w/2, c.y + c.h/2, '#facc15', 6);
+                    if (coins >= 30) {
+                        coins -= 30;
+                        lives = Math.min(5, lives + 1);
+                        playSound('powerup');
+                    }
+                    updateHUD();
+                }
+            }
+
+            // --- LOGIKA MUSUH ---
+            for (let en of enemies) {
+                if (!en.alive) {
+                    if (en.squashTimer > 0) en.squashTimer--;
+                    continue;
+                }
+
+                en.x += en.vx;
+                if (en.x <= en.minX || en.x + en.w >= en.maxX) {
+                    en.vx *= -1;
+                }
+
+                if (checkAABB(player, en)) {
+                    // Cek apakah pemain menginjak dari atas
+                    const isStomping = player.vy > 0 && (player.y + player.h - player.vy) <= en.y + 14;
+                    if (isStomping) {
+                        en.alive = false;
+                        en.squashTimer = 25;
+                        player.vy = -8.5; // Memantul ke atas
+                        score += 200;
+                        playSound('stomp');
+                        spawnParticles(en.x + en.w/2, en.y + en.h/2, '#b45309', 10);
+                        updateHUD();
+                    } else {
+                        playerTakeDamage();
+                    }
+                }
+            }
+
+            // --- PARTIKEL ---
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.25;
+                p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // --- KAMERA MENGIKUTI PEMAIN ---
+            const targetCamX = player.x - GAME_WIDTH * 0.35;
+            cameraX = Math.max(0, Math.min(targetCamX, levelWidth - GAME_WIDTH));
+
+            // --- CEK FINISH (BENDERA) ---
+            if (checkAABB(player, flagpole)) {
+                score += 1000;
+                playSound('win');
+                updateHUD();
+
+                if (currentLevel === 1) {
+                    currentLevel = 2;
+                    buildLevel(2);
+                    updateHUD();
+                } else {
+                    gameState = 'VICTORY';
+                    showOverlay(
+                        'SELAMAT! MENANG! 🏆',
+                        `Semua Dunia Selesai! Total Skor: ${score}`,
+                        'MAIN LAGI ▶'
+                    );
+                }
+            }
+        }
+
+        function handleBlockHit(obj) {
+            if (!obj.type) return;
+            if (obj.type === 'question') {
+                obj.type = 'used';
+                obj.bounceOffset = -10;
+                if (obj.content === 'coin') {
+                    coins++;
+                    score += 100;
+                    playSound('coin');
+                    spawnParticles(obj.x + 20, obj.y - 10, '#facc15', 8);
+                } else if (obj.content === 'mushroom') {
+                    if (!player.isBig) {
+                        player.isBig = true;
+                        player.y -= 14;
+                        player.h = 52;
+                    }
+                    score += 500;
+                    playSound('powerup');
+                    spawnParticles(obj.x + 20, obj.y - 10, '#ef4444', 12);
+                }
+                updateHUD();
+            } else if (obj.type === 'brick') {
+                obj.bounceOffset = -8;
+                playSound('bump');
+                spawnParticles(obj.x + 20, obj.y + 20, '#d97706', 6);
+            } else {
+                playSound('bump');
+            }
+        }
+
+        // ==========================================
+        // RENDER VISUAL RETRO PIXEL ART
+        // ==========================================
+        function draw() {
+            ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+            ctx.save();
+            // Parallax Latar Belakang (Bukit & Awan)
+            for (let c of clouds) {
+                const cx = ((c.x - cameraX * 0.3) % (levelWidth + 200));
+                drawCloud(cx, c.y, c.size);
+            }
+            for (let h of hills) {
+                const hx = h.x - cameraX * 0.5;
+                drawHill(hx, GAME_HEIGHT - 60, h.w, h.h);
+            }
+
+            // Terapkan Offset Kamera Utama
+            ctx.translate(-cameraX, 0);
+
+            // Gambar Platform (Tanah & Pipa)
+            for (let p of platforms) {
+                if (p.x + p.w < cameraX - 50 || p.x > cameraX + GAME_WIDTH + 50) continue;
+                if (p.type === 'ground') {
+                    // Tanah Cokelat
+                    ctx.fillStyle = '#92400e';
+                    ctx.fillRect(p.x, p.y, p.w, p.h);
+                    // Rumput Hijau di Atas
+                    ctx.fillStyle = '#16a34a';
+                    ctx.fillRect(p.x, p.y, p.w, 14);
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(p.x, p.y, p.w, 4);
+                } else if (p.type === 'pipe') {
+                    // Badan Pipa
+                    ctx.fillStyle = '#15803d';
+                    ctx.fillRect(p.x + 4, p.y + 20, p.w - 8, p.h - 20);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.fillRect(p.x + 10, p.y + 20, 10, p.h - 20);
+                    // Kepala Pipa
+                    ctx.fillStyle = '#16a34a';
+                    ctx.fillRect(p.x, p.y, p.w, 22);
+                    ctx.strokeStyle = '#052e16';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(p.x, p.y, p.w, 22);
+                    ctx.strokeRect(p.x + 4, p.y + 22, p.w - 8, p.h - 22);
+                }
+            }
+
+            // Gambar Blok (Bata, Misteri, Batu)
+            for (let b of blocks) {
+                if (b.x + b.w < cameraX - 50 || b.x > cameraX + GAME_WIDTH + 50) continue;
+                const by = b.y + b.bounceOffset;
+
+                if (b.type === 'brick') {
+                    ctx.fillStyle = '#b45309';
+                    ctx.fillRect(b.x, by, b.w, b.h);
+                    ctx.strokeStyle = '#451a03';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(b.x, by, b.w, b.h);
+                    // Garis bata
+                    ctx.beginPath();
+                    ctx.moveTo(b.x, by + 20);
+                    ctx.lineTo(b.x + b.w, by + 20);
+                    ctx.moveTo(b.x + 20, by);
+                    ctx.lineTo(b.x + 20, by + 20);
+                    ctx.stroke();
+                } else if (b.type === 'question') {
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.fillRect(b.x, by, b.w, b.h);
+                    ctx.strokeStyle = '#78350f';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(b.x, by, b.w, b.h);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 20px "Press Start 2P", monospace';
+                    ctx.fillText('?', b.x + 11, by + 29);
+                } else if (b.type === 'used') {
+                    ctx.fillStyle = '#6b7280';
+                    ctx.fillRect(b.x, by, b.w, b.h);
+                    ctx.strokeStyle = '#1f2937';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(b.x, by, b.w, b.h);
+                } else if (b.type === 'stone') {
+                    ctx.fillStyle = '#78716c';
+                    ctx.fillRect(b.x, by, b.w, b.h);
+                    ctx.strokeStyle = '#292524';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(b.x, by, b.w, b.h);
+                }
+            }
+
+            // Gambar Koin
+            const coinPulse = Math.abs(Math.sin(frameCount * 0.1)) * 6;
+            for (let c of coinsList) {
+                if (c.collected) continue;
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.ellipse(c.x + c.w/2, c.y + c.h/2, (c.w/2) - coinPulse/2, c.h/2, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ca8a04';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // Gambar Tiang Bendera Finish
+            ctx.fillStyle = '#e5e7eb';
+            ctx.fillRect(flagpole.x, flagpole.y, flagpole.w, flagpole.h);
+            // Bola puncak tiang
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(flagpole.x + flagpole.w/2, flagpole.y, 10, 0, Math.PI * 2);
+            ctx.fill();
+            // Bendera Hijau
+            ctx.fillStyle = '#16a34a';
+            ctx.beginPath();
+            ctx.moveTo(flagpole.x + flagpole.w, flagpole.y + 12);
+            ctx.lineTo(flagpole.x + flagpole.w + 55, flagpole.y + 32);
+            ctx.lineTo(flagpole.x + flagpole.w, flagpole.y + 52);
+            ctx.closePath();
+            ctx.fill();
+
+            // Gambar Musuh
+            for (let en of enemies) {
+                if (!en.alive && en.squashTimer <= 0) continue;
+                if (!en.alive) {
+                    // Musuh gepeng saat diinjak
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(en.x, en.y + en.h - 10, en.w, 10);
+                    continue;
+                }
+                // Kepala jamur musuh
+                ctx.fillStyle = '#92400e';
+                ctx.beginPath();
+                ctx.arc(en.x + en.w/2, en.y + 14, 16, Math.PI, 0);
+                ctx.fill();
+                ctx.fillRect(en.x, en.y + 14, en.w, 8);
+                // Badan & Mata
+                ctx.fillStyle = '#fde68a';
+                ctx.fillRect(en.x + 6, en.y + 22, en.w - 12, 10);
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(en.x + 8, en.y + 10, 4, 6);
+                ctx.fillRect(en.x + 20, en.y + 10, 4, 6);
+            }
+
+            // Gambar Pemain (Karakter Tukang Ledeng Topi Merah)
+            drawPlayer();
+
+            // Gambar Partikel
+            for (let p of particles) {
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+            }
+
+            ctx.restore();
+        }
+
+        function drawPlayer() {
+            // Efek berkedip saat kebal sesaat
+            if (player.invincibleTimer > 0 && Math.floor(frameCount / 4) % 2 === 0) return;
+
+            const px = player.x;
+            const py = player.y;
+            const pw = player.w;
+            const ph = player.h;
+
+            // Baju Terusan Biru
+            ctx.fillStyle = '#2563eb';
+            ctx.fillRect(px + 4, py + ph * 0.45, pw - 8, ph * 0.45);
+
+            // Kaos Merah
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(px + 2, py + ph * 0.4, pw - 4, ph * 0.25);
+
+            // Kepala & Wajah
+            ctx.fillStyle = '#fed7aa';
+            ctx.fillRect(px + 4, py + ph * 0.12, pw - 8, ph * 0.3);
+
+            // Topi Merah
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(px + 2, py, pw - 4, ph * 0.15);
+            if (player.facing === 1) {
+                ctx.fillRect(px + 4, py + ph * 0.08, pw + 2, ph * 0.08);
+            } else {
+                ctx.fillRect(px - 6, py + ph * 0.08, pw + 2, ph * 0.08);
+            }
+
+            // Mata & Kumis
+            ctx.fillStyle = '#000000';
+            const eyeX = player.facing === 1 ? px + pw - 10 : px + 6;
+            ctx.fillRect(eyeX, py + ph * 0.18, 4, 5);
+            const mustacheX = player.facing === 1 ? px + pw - 12 : px + 2;
+            ctx.fillRect(mustacheX, py + ph * 0.3, 10, 4);
+
+            // Sepatu Cokelat
+            ctx.fillStyle = '#78350f';
+            const walkOffset = (Math.abs(player.vx) > 0.5 && player.grounded) ? Math.sin(frameCount * 0.4) * 3 : 0;
+            ctx.fillRect(px + 2 + walkOffset, py + ph - 6, 10, 6);
+            ctx.fillRect(px + pw - 12 - walkOffset, py + ph - 6, 10, 6);
+        }
+
+        function drawCloud(x, y, scale) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.beginPath();
+            ctx.arc(x, y, 20 * scale, 0, Math.PI * 2);
+            ctx.arc(x + 20 * scale, y - 8 * scale, 24 * scale, 0, Math.PI * 2);
+            ctx.arc(x + 42 * scale, y, 18 * scale, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawHill(x, groundY, w, h) {
+            ctx.fillStyle = '#22c55e';
+            ctx.beginPath();
+            ctx.moveTo(x, groundY);
+            ctx.quadraticCurveTo(x + w / 2, groundY - h * 2, x + w, groundY);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // ==========================================
+        // EVENT LISTENER KEYBOARD & SENTUH
+        // ==========================================
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                keys.up = true;
+                if (gameState !== 'PLAYING' && e.code === 'Space') startGame();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+        });
+
+        // Kontrol Sentuh Layar (Touch & Mouse)
+        function bindTouchButton(id, keyName) {
+            const btn = document.getElementById(id);
+            const press = (e) => {
+                e.preventDefault();
+                keys[keyName] = true;
+                btn.classList.add('pressed');
+            };
+            const release = (e) => {
+                e.preventDefault();
+                keys[keyName] = false;
+                btn.classList.remove('pressed');
+            };
+            btn.addEventListener('touchstart', press, { passive: false });
+            btn.addEventListener('touchend', release, { passive: false });
+            btn.addEventListener('touchcancel', release, { passive: false });
+            btn.addEventListener('mousedown', press);
+            btn.addEventListener('mouseup', release);
+            btn.addEventListener('mouseleave', release);
+        }
+
+        bindTouchButton('btn-left', 'left');
+        bindTouchButton('btn-right', 'right');
+        bindTouchButton('btn-jump', 'up');
+
+        // ==========================================
+        // GAME LOOP UTAMA
+        // ==========================================
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            buildLevel(1);
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
